@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Chess Helper</title>
+<meta name="claude:search" content="Шахматный помощник на телефоне: отмечаешь ходы на доске, он подсказывает твой ход и объясняет его. Чёрный фон и крупный заголовок.">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Oswald:wght@700&display=swap');
+:root{--bg:#e6ebe4;--ink:#1d2b24;--l:#f3efe0;--d:#6f8f7a;--hint:#e8a317;--sel:#4a90c2;color-scheme:light;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#16211c;--ink:#e6ebe4;--l:#d9d5c4;--d:#55735f;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#16211c;--ink:#e6ebe4;--l:#d9d5c4;--d:#55735f;color-scheme:dark}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px system-ui,sans-serif}
+main{max-width:440px;margin:auto;padding:12px}
+h1{font:600 1.4rem Georgia,serif;margin:4px 0 8px}
+#say{min-height:3em;margin:8px 0;font-size:1.15rem}
+#b{display:grid;grid-template-columns:repeat(8,1fr);border:3px solid var(--ink)}
+#b button{aspect-ratio:1;border:0;border-radius:0;padding:0;background:var(--l);color:#111;font-size:min(10vw,42px);line-height:1;min-width:0}
+#b button.d{background:var(--d)}
+#b button.w{color:#fff;text-shadow:0 0 2px #000,0 0 2px #000}
+#b button.h{box-shadow:inset 0 0 0 4px var(--hint)}
+#b button.s{box-shadow:inset 0 0 0 4px var(--sel)}
+.r{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.r button{flex:1;padding:12px;border:2px solid var(--ink);background:none;color:inherit;font:inherit;border-radius:8px}
+button:focus-visible{outline:3px solid var(--sel)}
+body{min-height:100vh;background:radial-gradient(circle at 50% 0,color-mix(in srgb,var(--d) 45%,var(--bg)),var(--bg) 65%)}
+h1{text-align:center;font-size:1.6rem}
+#say{text-align:center;padding:10px;border-radius:14px;background:color-mix(in srgb,var(--ink) 9%,transparent);animation:in .35s}
+#b{border:6px solid #4a3426;border-radius:10px;overflow:hidden;box-shadow:0 14px 34px #0007}
+#b button span{display:block;pointer-events:none;position:relative}
+#b button.h{animation:pulse 1.1s ease-in-out infinite alternate}
+#b button.s span{transform:translateY(-4px) scale(1.15);transition:.15s}
+.r button{border:0;background:var(--ink);color:var(--bg);border-radius:12px;box-shadow:0 4px 10px #0004;transition:transform .1s}
+.r button:active{transform:scale(.94)}
+.r button:disabled{opacity:.4}
+footer{text-align:center;margin:18px 0 6px;font:italic 1rem Georgia,serif;opacity:.75}
+@keyframes pulse{from{box-shadow:inset 0 0 0 3px var(--hint)}to{box-shadow:inset 0 0 0 7px var(--hint)}}
+@keyframes in{from{opacity:0;transform:translateY(6px)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+#b button{position:relative;-webkit-touch-callout:none}
+#b button.m::after{content:'';position:absolute;inset:36%;border-radius:50%;background:#0006;pointer-events:none}
+#b button.m.c::after{inset:5%;background:none;border:4px solid #0006}
+#why{text-align:center;margin-top:10px;min-height:2.6em;line-height:1.4}
+:root,:root[data-theme]{--bg:#fff!important;--ink:#000!important;--l:#fff!important;--d:#bbb!important;--hint:#000!important;--sel:#666!important;color-scheme:light!important}
+body{background:#fff;font-family:system-ui,sans-serif}
+h1{font:300 1.5rem system-ui,sans-serif;letter-spacing:.04em}
+#say{background:none;border-radius:0}
+#why,#spy{padding:10px 0;margin-top:10px;border-top:1px solid #000}
+#why:empty,#spy:empty{display:none}
+#spy{white-space:pre-line;line-height:1.5}
+#b{border:1px solid #000;border-radius:0;box-shadow:none}
+#b button.w{color:#fff;text-shadow:0 0 1px #000,0 0 1px #000,0 0 2px #000}
+.r button{background:#fff;color:#000;border:1px solid #000;border-radius:0;box-shadow:none}
+footer{font:.9rem system-ui,sans-serif}
+h1{font:700 clamp(3rem,17vw,5.2rem)/1.05 'Oswald',Impact,sans-serif;text-transform:uppercase;text-align:center;letter-spacing:-.01em;margin:16px 0}
+:root,:root[data-theme]{--bg:#000!important;--ink:#fff!important;--l:#d8d8d8!important;--d:#6a6a6a!important;--hint:#f5d90a!important;--sel:#f5d90a!important;color-scheme:dark!important}
+body{background:#000}
+#say,#spy{border-color:#fff4}
+#b{border:0}
+.r button{background:#000;color:#fff;border:1px solid #fff;border-radius:99px;text-transform:uppercase;font:700 .85rem 'Oswald',sans-serif}
+</style>
+</head>
+<body>
+<main>
+<h1>Chess<br>Helper</h1>
+<div id="say"></div>
+<div id="b"></div>
+<div id="why"></div>
+<div id="spy"></div>
+<div class="r"></div>
+<div class="r"><button id="undo">Отменить ход</button><button id="side"></button><button id="new">Новая партия</button></div>
+<footer>by:nikitocc</footer>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+if(!window.Chess){$('say').textContent='Не загрузилась шахматная библиотека. Проверь интернет и обнови страницу.';throw 0}
+const g=new Chess(),V={p:100,n:320,b:330,r:500,q:900,k:0},P={p:'♟',n:'♞',b:'♝',r:'♜',q:'♛',k:'♚'};
+const N={p:'пешка',n:'конь',b:'слон',r:'ладья',q:'ферзь',k:'король'};
+let me='w',sel=null,hint=null,timer;
+function score(){
+  let s=0;
+  g.board().forEach((row,y)=>row.forEach((p,x)=>{
+    if(!p)return;
+    let v=V[p.type];
+    const c=7-Math.abs(x-3.5)-Math.abs(y-3.5);
+    if(p.type==='n'||p.type==='b')v+=c*8;
+    if(p.type==='p')v+=c*4+(p.color==='w'?6-y:y-1)*5;
+    s+=p.color===g.turn()?v:-v;
+  }));
+  return s;
+}
+const order=m=>m.sort((a,b)=>(b.captured?V[b.captured]*10-V[b.piece]:0)-(a.captured?V[a.captured]*10-V[a.piece]:0));
+function search(d,a,b,q){
+  if(g.in_checkmate())return -100000-d;
+  if(g.in_stalemate()||g.insufficient_material())return 0;
+  let m=g.moves({verbose:true});
+  if(d<=0){
+    const s=score();
+    if(q<=0||s>=b)return s;
+    a=Math.max(a,s);
+    m=m.filter(x=>x.captured);
+  }
+  for(const x of order(m)){
+    g.move(x);
+    const v=-search(d-1,-b,-a,d<=0?q-1:q);
+    g.undo();
+    if(v>=b)return v;
+    a=Math.max(a,v);
+  }
+  return a;
+}
+function best(){
+  let top=null,a=-1e9;
+  for(const x of order(g.moves({verbose:true}))){
+    g.move(x);
+    let v=-search(2,-1e9,-a,3);
+    if(g.in_threefold_repetition())v=0;
+    g.undo();
+    if(v>a){a=v;top=x}
+  }
+  return top;
+}
+let sf=null;const wait=[];
+try{
+  sf=new Worker(URL.createObjectURL(new Blob(['importScripts("https://cdnjs.cloudflare.com/ajax/libs/stockfish.js/10.0.2/stockfish.js")'],{type:'text/javascript'})));
+  sf.onmessage=e=>{const s=String(e.data).split(' ');if(s[0]==='bestmove'&&wait.length)wait.shift()(s[1])};
+  sf.onerror=()=>{sf=null;wait.splice(0).forEach(f=>f(null))};
+  sf.postMessage('uci');
+}catch(e){sf=null}
+function think(cb){
+  const fen=g.fen();let done=false;
+  const finish=s=>{
+    if(done||g.fen()!==fen)return;
+    done=true;
+    const m=s?{from:s.slice(0,2),to:s.slice(2,4),promotion:s[4]||'q'}:best();
+    cb({from:m.from,to:m.to,promotion:m.promotion||'q',piece:g.get(m.from).type},!!s);
+  };
+  if(!sf)return void setTimeout(finish,30,null);
+  wait.push(finish);
+  sf.postMessage('position fen '+fen);
+  sf.postMessage('go movetime 2000');
+  setTimeout(finish,12000,null);
+}
+let seen=0;
+function slide(){
+  const h=g.history({verbose:true}),n=h.length,fresh=n>seen;
+  seen=n;
+  if(!fresh||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  const at=sq=>{const i=(8-sq[1])*8+'abcdefgh'.indexOf(sq[0]);return $('b').children[me==='w'?i:63-i]};
+  const m=h[n-1],to=at(m.to),s=to.firstChild;
+  if(!s||!s.animate)return;
+  const a=at(m.from).getBoundingClientRect(),b=to.getBoundingClientRect();
+  $('b').style.overflow='hidden';
+  s.style.zIndex=2;
+  s.animate([{transform:'translate('+(a.left-b.left)+'px,'+(a.top-b.top)+'px)'},{transform:'none'}],{duration:280,easing:'ease-out'});
+}
+const loss=[];
+const value=m=>{g.move(m);const v=-search(1,-1e9,1e9,2);g.undo();return v};
+function spy(){
+  const h=g.history({verbose:true}),n=h.length,op=me==='w'?'b':'w';
+  loss.length=Math.min(loss.length,n);
+  const last=h[n-1];
+  if(last&&last.color===op){
+    g.undo();
+    const top=Math.max(...g.moves({verbose:true}).map(value));
+    loss[n-1]=Math.min(600,Math.max(0,top-value(last)));
+    g.move(last);
+  }
+  const mine=loss.filter((v,i)=>h[i]&&h[i].color===op&&v!==undefined);
+  if(!mine.length){$('spy').textContent='';return}
+  const avg=mine.reduce((a,b)=>a+b,0)/mine.length;
+  const skill=mine.length<5?'пока мало ходов, оценка неточная':avg<35?'сильный игрок':avg<80?'уверенный любитель':avg<160?'начинающий с идеями':'новичок, часто зевает';
+  const line=h.map(m=>m.san).join(' ');
+  const open=[['e4 e5 Nf3 Nc6 Bc4','Итальянская партия'],['e4 e5 Nf3 Nc6 Bb5','Испанская партия'],['e4 c5','Сицилианская защита'],['e4 e6','Французская защита'],['e4 c6','Защита Каро-Канн'],['d4 d5 c4','Ферзевый гамбит'],['e4 e5 f4','Королевский гамбит'],['e4 e5 Qh5','ранний ферзь, охота на детский мат'],['e4 e5 Bc4 Nc6 Qh5','детский мат']].filter(o=>(line+' ').startsWith(o[0]+' ')).sort((a,b)=>b[0].length-a[0].length)[0];
+  const f=g.fen().split(' ');f[1]=op;f[3]='-';
+  const threats=new Chess(f.join(' ')).moves({verbose:true});
+  const name={p:'пешку',n:'коня',b:'слона',r:'ладью',q:'ферзя'};
+  const hit=threats.filter(m=>m.captured).sort((a,b)=>V[b.captured]-V[a.captured])[0];
+  let plan='спокойно развивает фигуры';
+  if(threats.some(m=>m.san.includes('#')))plan='грозит матом в один ход!';
+  else if(hit)plan='нацелился на твою фигуру: может побить '+name[hit.captured]+' на '+hit.to;
+  else if(last&&/[kq]/.test(last.flags))plan='спрятал короля, теперь может пойти в атаку';
+  else if(last&&last.piece==='p'&&'de'.includes(last.to[0]))plan='борется за центр';
+  else if(last&&last.piece==='q')plan='выводит ферзя в атаку';
+  $('spy').textContent='Анализ соперника\nУровень: '+skill+(open?'\nДебют: '+open[1]:'')+'\nНамерение: '+plan;
+}
+function draw(){
+  const b=$('b');b.innerHTML='';
+  const board=g.board();
+  const legal=sel?g.moves({square:sel,verbose:true}):[];
+  $('why').textContent=hint?explain(hint):'';
+  for(let i=0;i<64;i++){
+    const j=me==='w'?i:63-i,y=j>>3,x=j%8,sq='abcdefgh'[x]+(8-y),p=board[y][x];
+    const e=document.createElement('button');
+    if(p){const s=document.createElement('span');s.textContent=P[p.type]+'\uFE0E';e.appendChild(s)}
+    e.className=[(x+y)%2?'d':'',p&&p.color==='w'?'w':'',hint&&(hint.from===sq||hint.to===sq)?'h':'',sel===sq?'s':''].join(' ');
+    e.dataset.sq=sq;
+    const t=legal.find(m=>m.to===sq);
+    if(t)e.classList.add('m',...(t.captured?['c']:[]));
+    e.setAttribute('aria-label',sq+(p?' '+N[p.type]:''));
+    e.onclick=()=>{tap(sq,p)};
+    b.appendChild(e);
+  }
+  slide();
+  $('side').textContent=me==='w'?'Я: белые':'Я: чёрные';
+}
+function tap(sq,p){
+  if(sel&&g.move({from:sel,to:sq,promotion:'q'})){sel=null;return turn()}
+  sel=p&&p.color===g.turn()?sq:null;
+  draw();
+}
+function explain(h){
+  const t=new Chess(g.fen()),m=t.move({from:h.from,to:h.to,promotion:h.promotion});
+  if(!m)return '';
+  if(t.in_checkmate())return 'Почему: это мат.';
+  const r=[],whom={p:'пешку',n:'коня',b:'слона',r:'ладью',q:'ферзя'};
+  if(/[kq]/.test(m.flags))r.push('рокировка прячет короля');
+  if(m.captured)r.push('бьём '+whom[m.captured]);
+  if(m.promotion)r.push('пешка превращается в новую фигуру');
+  if(t.in_check())r.push('объявляем шах');
+  if((m.piece==='n'||m.piece==='b')&&m.from[1]===(m.color==='w'?'1':'8'))r.push('вводим фигуру в игру');
+  if(['d4','d5','e4','e5'].includes(m.to))r.push('занимаем центр');
+  if(!r.length)r.push('улучшаем позицию');
+  if(t.moves({verbose:true}).some(x=>x.to===m.to))r.push('но эту фигуру могут побить в ответ');
+  return 'Почему: '+r.join(', ')+'.';
+}
+function turn(){
+  clearTimeout(timer);hint=null;sel=null;
+  const mine=g.turn()===me;
+  let t=mine?'Думаю…':'Отметь ход соперника на доске.';
+  if(g.in_checkmate())t='Мат!';
+  else if(g.in_draw())t='Ничья.';
+  $('say').textContent=t;draw();
+  setTimeout(spy,30);
+  if(mine&&!g.game_over())timer=setTimeout(()=>think(m=>{
+    hint=m;
+    $('say').textContent='Ходи: '+N[m.piece]+' '+m.from+' → '+m.to;
+    draw();
+  }),100);
+}
+$('undo').onclick=()=>{g.undo();turn()};
+$('new').onclick=()=>{g.reset();turn()};
+$('side').onclick=()=>{me=me==='w'?'b':'w';turn()};
+turn();
+</script>
+</body>
+</html>
