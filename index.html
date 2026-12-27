@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Шахматный суфлёр</title>
+<meta name="claude:search" content="Шахматный подсказчик и бот на телефоне: ходы для партии с другом или игра против бота, подсказка, выбор цвета, отмена хода и новая партия.">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+<style>
+:root{--bg:#e6ebe4;--ink:#1d2b24;--l:#f3efe0;--d:#6f8f7a;--hint:#e8a317;--sel:#4a90c2;color-scheme:light;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#16211c;--ink:#e6ebe4;--l:#d9d5c4;--d:#55735f;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#16211c;--ink:#e6ebe4;--l:#d9d5c4;--d:#55735f;color-scheme:dark}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px system-ui,sans-serif}
+main{max-width:440px;margin:auto;padding:12px}
+h1{font:600 1.4rem Georgia,serif;margin:4px 0 8px}
+#say{min-height:3em;margin:8px 0;font-size:1.15rem}
+#b{display:grid;grid-template-columns:repeat(8,1fr);border:3px solid var(--ink)}
+#b button{aspect-ratio:1;border:0;border-radius:0;padding:0;background:var(--l);color:#111;font-size:min(10vw,42px);line-height:1;min-width:0}
+#b button.d{background:var(--d)}
+#b button.w{color:#fff;text-shadow:0 0 2px #000,0 0 2px #000}
+#b button.h{box-shadow:inset 0 0 0 4px var(--hint)}
+#b button.s{box-shadow:inset 0 0 0 4px var(--sel)}
+.r{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.r button{flex:1;padding:12px;border:2px solid var(--ink);background:none;color:inherit;font:inherit;border-radius:8px}
+button:focus-visible{outline:3px solid var(--sel)}
+</style>
+</head>
+<body>
+<main>
+<h1>Шахматный суфлёр</h1>
+<div class="r"><button id="mode">Режим: с другом</button></div>
+<div id="say"></div>
+<div id="b"></div>
+<div class="r"><button id="go">Подсказка</button><button id="lvl">Бот: лёгкий</button></div>
+<div class="r"><button id="undo">Отменить ход</button><button id="side"></button><button id="new">Новая партия</button></div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+if(!window.Chess){$('say').textContent='Не загрузилась шахматная библиотека. Проверь интернет и обнови страницу.';throw 0}
+const g=new Chess(),V={p:100,n:320,b:330,r:500,q:900,k:0},P={p:'♟',n:'♞',b:'♝',r:'♜',q:'♛',k:'♚'};
+const N={p:'пешка',n:'конь',b:'слон',r:'ладья',q:'ферзь',k:'король'};
+let me='w',sel=null,hint=null,timer,easy=true,friend=true;
+function score(){
+  let s=0;
+  g.board().forEach((row,y)=>row.forEach((p,x)=>{
+    if(!p)return;
+    let v=V[p.type];
+    const c=7-Math.abs(x-3.5)-Math.abs(y-3.5);
+    if(p.type==='n'||p.type==='b')v+=c*8;
+    if(p.type==='p')v+=c*4+(p.color==='w'?6-y:y-1)*5;
+    s+=p.color===g.turn()?v:-v;
+  }));
+  return s;
+}
+const order=m=>m.sort((a,b)=>(b.captured?V[b.captured]*10-V[b.piece]:0)-(a.captured?V[a.captured]*10-V[a.piece]:0));
+function search(d,a,b,q){
+  if(g.in_checkmate())return -100000-d;
+  if(g.in_stalemate()||g.insufficient_material())return 0;
+  let m=g.moves({verbose:true});
+  if(d<=0){
+    const s=score();
+    if(q<=0||s>=b)return s;
+    a=Math.max(a,s);
+    m=m.filter(x=>x.captured);
+  }
+  for(const x of order(m)){
+    g.move(x);
+    const v=-search(d-1,-b,-a,d<=0?q-1:q);
+    g.undo();
+    if(v>=b)return v;
+    a=Math.max(a,v);
+  }
+  return a;
+}
+function best(){
+  let top=null,a=-1e9;
+  for(const x of order(g.moves({verbose:true}))){
+    g.move(x);
+    let v=-search(2,-1e9,-a,3);
+    if(g.in_threefold_repetition())v=0;
+    g.undo();
+    if(v>a){a=v;top=x}
+  }
+  return top;
+}
+function draw(){
+  const b=$('b');b.innerHTML='';
+  const board=g.board();
+  for(let i=0;i<64;i++){
+    const j=me==='w'?i:63-i,y=j>>3,x=j%8,sq='abcdefgh'[x]+(8-y),p=board[y][x];
+    const e=document.createElement('button');
+    e.textContent=p?P[p.type]+'\uFE0E':'';
+    e.className=[(x+y)%2?'d':'',p&&p.color==='w'?'w':'',hint&&(hint.from===sq||hint.to===sq)?'h':'',sel===sq?'s':''].join(' ');
+    e.setAttribute('aria-label',sq+(p?' '+N[p.type]:''));
+    e.onclick=()=>tap(sq,p);
+    b.appendChild(e);
+  }
+  $('go').disabled=g.turn()!==me||g.game_over();
+  $('lvl').hidden=friend;
+  $('side').textContent=me==='w'?'Я: белые':'Я: чёрные';
+}
+function tap(sq,p){
+  if(!friend&&g.turn()!==me)return;
+  if(sel&&g.move({from:sel,to:sq,promotion:'q'})){sel=null;return turn()}
+  sel=p&&p.color===g.turn()?sq:null;
+  draw();
+}
+function turn(){
+  clearTimeout(timer);hint=null;sel=null;
+  const mine=g.turn()===me;
+  let t=mine?'Твой ход.':'Бот думает…';
+  if(g.in_checkmate())t=mine?'Мат. Бот победил, попробуй ещё раз.':'Мат! Ты победил.';
+  else if(g.in_draw())t='Ничья.';
+  if(friend&&!g.game_over())t=mine?'Думаю…':'Отметь ход друга на доске.';
+  if(friend&&g.in_checkmate())t='Мат!';
+  $('say').textContent=t;draw();
+  if(friend&&mine&&!g.game_over())timer=setTimeout(()=>$('go').onclick(),60);
+  if(!friend&&!mine&&!g.game_over())timer=setTimeout(()=>{
+    const all=g.moves({verbose:true});
+    g.move(easy&&Math.random()<.4?all[Math.random()*all.length|0]:best());
+    turn();
+  },300);
+}
+$('go').onclick=()=>{
+  hint=best();
+  $('say').textContent='Попробуй: '+N[hint.piece]+' '+hint.from+' → '+hint.to;
+  draw();
+};
+$('lvl').onclick=()=>{easy=!easy;$('lvl').textContent='Бот: '+(easy?'лёгкий':'посильнее')};
+$('undo').onclick=()=>{g.undo();if(!friend&&g.turn()!==me)g.undo();turn()};
+$('mode').onclick=()=>{friend=!friend;$('mode').textContent='Режим: '+(friend?'с другом':'против бота');turn()};
+$('new').onclick=()=>{g.reset();turn()};
+$('side').onclick=()=>{me=me==='w'?'b':'w';turn()};
+turn();
+</script>
+</body>
+</html>
